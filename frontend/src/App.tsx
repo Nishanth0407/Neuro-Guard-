@@ -55,34 +55,94 @@ export const App: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // WebSockets for Real-time Alarm push
+  // WebSockets for Real-time Alarm push with automatic reconnect
   useEffect(() => {
     let ws: WebSocket | null = null;
-    try {
-      ws = new WebSocket('ws://localhost:8000/ws/live');
-      ws.onmessage = (evt) => {
-        const msg = JSON.parse(evt.data);
-        if (msg.type === 'NEW_ALERT' && msg.data) {
-          setAlerts((prev) => [msg.data, ...prev]);
-          if (msg.data.severity === 'CRITICAL') {
-            setActiveAlarmModal(msg.data);
-            if (soundEnabled) {
-              try {
-                const audio = new Audio('https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg');
-                audio.play();
-              } catch (e) {}
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectDelay = 5000;
+    let manuallyClosed = false;
+
+    const connectWebSocket = () => {
+      if (manuallyClosed) return;
+
+      try {
+        ws = new WebSocket('ws://localhost:8000/ws/live');
+
+        ws.onopen = () => {
+          console.log('[NEUROGUARD WS] Connected');
+          reconnectDelay = 5000;
+        };
+
+        ws.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+
+            if (msg.type === 'NEW_ALERT' && msg.data) {
+              setAlerts((prev) => [msg.data, ...prev]);
+
+              if (msg.data.severity === 'CRITICAL') {
+                setActiveAlarmModal(msg.data);
+
+                if (soundEnabled) {
+                  try {
+                    const audio = new Audio(
+                      'https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg'
+                    );
+                    audio.play().catch(() => {});
+                  } catch (e) {}
+                }
+              }
             }
+          } catch (e) {
+            console.warn('[NEUROGUARD WS] Invalid message received');
           }
+        };
+
+        ws.onerror = () => {
+          console.warn('[NEUROGUARD WS] Connection error');
+        };
+
+        ws.onclose = () => {
+          console.warn(
+            `[NEUROGUARD WS] Disconnected. Reconnecting in ${reconnectDelay / 1000}s...`
+          );
+
+          if (!manuallyClosed) {
+            reconnectTimer = setTimeout(() => {
+              connectWebSocket();
+
+              // Bounded exponential backoff:
+              // 5s -> 10s -> 20s -> 30s -> 30s...
+              reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+            }, reconnectDelay);
+          }
+        };
+      } catch (e) {
+        console.warn('[NEUROGUARD WS] Failed to create connection');
+
+        if (!manuallyClosed) {
+          reconnectTimer = setTimeout(() => {
+            connectWebSocket();
+            reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+          }, reconnectDelay);
         }
-      };
-    } catch (e) {
-      console.log("WS fallback active");
-    }
+      }
+    };
+
+    connectWebSocket();
+
     return () => {
-      ws?.close();
+      manuallyClosed = true;
+
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
+
+      if (ws) {
+        ws.close();
+      }
     };
   }, [soundEnabled]);
-
   const handleTriggerDetect = async (camId: string, mode: string) => {
     try {
       const res = await fetch(`http://localhost:8000/api/v1/detect/${camId}?sim_mode=${mode}`);
