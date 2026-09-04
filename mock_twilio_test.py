@@ -1,8 +1,10 @@
 import asyncio
 
 import backend.alerts as a
+import pytest
 
 
+@pytest.mark.asyncio
 async def test():
     # Mock Twilio responses — NO real SMS or call will be made.
     a.twilio_sms_service.send_intrusion_alert = (
