@@ -7,6 +7,45 @@ from config import settings
 
 DB_FILE = os.path.join(settings.DATA_DIR, "neuroguard_db.json")
 
+DEFAULT_CAMERAS = [
+    {
+        "id": "cam-01",
+        "name": "Main Entrance Vault",
+        "type": "simulated",
+        "location": "Building A - Ground Floor",
+        "status": "Active",
+        "restricted_start": "22:00",
+        "restricted_end": "06:00",
+        "roi": [[100, 100], [540, 100], [540, 420], [100, 420]],
+        "fps": 30,
+        "created_at": 1700000000.0
+    },
+    {
+        "id": "cam-02",
+        "name": "Perimeter Gate North",
+        "type": "simulated",
+        "location": "Outdoor Perimeter",
+        "status": "Active",
+        "restricted_start": "20:00",
+        "restricted_end": "07:00",
+        "roi": [[50, 50], [590, 50], [590, 430], [50, 430]],
+        "fps": 30,
+        "created_at": 1700000000.0
+    },
+    {
+        "id": "cam-03",
+        "name": "Server Room Corridor",
+        "type": "webcam",
+        "location": "Building B - Floor 2",
+        "status": "Active",
+        "restricted_start": "00:00",
+        "restricted_end": "23:59",
+        "roi": [[80, 80], [560, 80], [560, 400], [80, 400]],
+        "fps": 30,
+        "created_at": 1700000000.0
+    }
+]
+
 class Database:
     """
     Thread-safe / Async-safe Local JSON Database with Strict Bounded FIFO Storage:
@@ -22,46 +61,9 @@ class Database:
         self._ensure_db()
 
     def _ensure_db(self):
-        if not os.path.exists(DB_FILE):
+        if not os.path.exists(DB_FILE) or os.path.getsize(DB_FILE) == 0:
             initial_data = {
-                "cameras": [
-                    {
-                        "id": "cam-01",
-                        "name": "Main Entrance Vault",
-                        "type": "simulated",
-                        "location": "Building A - Ground Floor",
-                        "status": "Active",
-                        "restricted_start": "22:00",
-                        "restricted_end": "06:00",
-                        "roi": [[100, 100], [540, 100], [540, 420], [100, 420]],
-                        "fps": 30,
-                        "created_at": time.time()
-                    },
-                    {
-                        "id": "cam-02",
-                        "name": "Perimeter Gate North",
-                        "type": "simulated",
-                        "location": "Outdoor Perimeter",
-                        "status": "Active",
-                        "restricted_start": "20:00",
-                        "restricted_end": "07:00",
-                        "roi": [[50, 50], [590, 50], [590, 430], [50, 430]],
-                        "fps": 30,
-                        "created_at": time.time()
-                    },
-                    {
-                        "id": "cam-03",
-                        "name": "Server Room Corridor",
-                        "type": "webcam",
-                        "location": "Building B - Floor 2",
-                        "status": "Active",
-                        "restricted_start": "00:00",
-                        "restricted_end": "23:59",
-                        "roi": [[80, 80], [560, 80], [560, 400], [80, 400]],
-                        "fps": 30,
-                        "created_at": time.time()
-                    }
-                ],
+                "cameras": [dict(c) for c in DEFAULT_CAMERAS],
                 "events": [],
                 "alerts": [],
                 "settings": {
@@ -79,6 +81,8 @@ class Database:
             with open(DB_FILE, "r") as f:
                 data = json.load(f)
                 data.setdefault("cameras", [])
+                if not data["cameras"]:
+                    data["cameras"] = [dict(c) for c in DEFAULT_CAMERAS]
                 data.setdefault("events", [])
                 data.setdefault("alerts", [])
                 data.setdefault("settings", {})
@@ -87,7 +91,7 @@ class Database:
                 data["alerts"] = data["alerts"][:self.MAX_ALERTS]
                 return data
         except Exception:
-            return {"cameras": [], "events": [], "alerts": [], "settings": {}}
+            return {"cameras": [dict(c) for c in DEFAULT_CAMERAS], "events": [], "alerts": [], "settings": {}}
 
     def _write(self, data: Dict[str, Any]):
         data["events"] = data.get("events", [])[:self.MAX_EVENTS]

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { LiveMonitoring } from './components/LiveMonitoring';
@@ -22,6 +22,43 @@ export const App: React.FC = () => {
   const [activeAlarmModal, setActiveAlarmModal] = useState<any>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
+  // Ref-backed soundEnabled to avoid tearing down WebSocket on sound toggle
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  // Duplicate Alert Protection helper
+  const addAlertIfNew = useCallback((newAlert: any) => {
+    if (!newAlert) return;
+
+    setAlerts((prev) => {
+      // Check if alert with same ID already exists
+      if (newAlert.id && prev.some((a) => a.id === newAlert.id)) {
+        return prev;
+      }
+      return [newAlert, ...prev];
+    });
+
+    if (newAlert.severity === 'CRITICAL') {
+      setActiveAlarmModal((current: any) => {
+        if (current && newAlert.id && current.id === newAlert.id) {
+          return current;
+        }
+        return newAlert;
+      });
+
+      if (soundEnabledRef.current) {
+        try {
+          const audio = new Audio(
+            'https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg'
+          );
+          audio.play().catch(() => {});
+        } catch (e) {}
+      }
+    }
+  }, []);
+
   // Fetch initial data from backend
   const fetchData = async () => {
     try {
@@ -42,7 +79,14 @@ export const App: React.FC = () => {
       const altRes = await fetch('http://localhost:8000/api/v1/alerts');
       if (altRes.ok) {
         const data = await altRes.json();
-        setAlerts(data.alerts || []);
+        if (data.alerts && Array.isArray(data.alerts)) {
+          setAlerts((prev) => {
+            const existingIds = new Set(prev.map((a: any) => a.id).filter(Boolean));
+            const newIncoming = data.alerts.filter((a: any) => !existingIds.has(a.id));
+            if (newIncoming.length === 0) return prev;
+            return [...newIncoming, ...prev];
+          });
+        }
       }
     } catch (err) {
       console.warn("Backend API connecting...", err);
@@ -55,15 +99,20 @@ export const App: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // WebSockets for Real-time Alarm push with automatic reconnect
+  // WebSockets for Real-time Alarm push with automatic reconnect and stable lifecycle
   useEffect(() => {
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectDelay = 5000;
-    let manuallyClosed = false;
+    let isMounted = true;
 
     const connectWebSocket = () => {
-      if (manuallyClosed) return;
+      if (!isMounted) return;
+
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
 
       try {
         ws = new WebSocket('ws://localhost:8000/ws/live');
@@ -71,6 +120,10 @@ export const App: React.FC = () => {
         ws.onopen = () => {
           console.log('[NEUROGUARD WS] Connected');
           reconnectDelay = 5000;
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
         };
 
         ws.onmessage = (evt) => {
@@ -78,20 +131,7 @@ export const App: React.FC = () => {
             const msg = JSON.parse(evt.data);
 
             if (msg.type === 'NEW_ALERT' && msg.data) {
-              setAlerts((prev) => [msg.data, ...prev]);
-
-              if (msg.data.severity === 'CRITICAL') {
-                setActiveAlarmModal(msg.data);
-
-                if (soundEnabled) {
-                  try {
-                    const audio = new Audio(
-                      'https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg'
-                    );
-                    audio.play().catch(() => {});
-                  } catch (e) {}
-                }
-              }
+              addAlertIfNew(msg.data);
             }
           } catch (e) {
             console.warn('[NEUROGUARD WS] Invalid message received');
@@ -103,25 +143,33 @@ export const App: React.FC = () => {
         };
 
         ws.onclose = () => {
+          if (!isMounted) return;
           console.warn(
             `[NEUROGUARD WS] Disconnected. Reconnecting in ${reconnectDelay / 1000}s...`
           );
 
-          if (!manuallyClosed) {
-            reconnectTimer = setTimeout(() => {
-              connectWebSocket();
-
-              // Bounded exponential backoff:
-              // 5s -> 10s -> 20s -> 30s -> 30s...
-              reconnectDelay = Math.min(reconnectDelay * 2, 30000);
-            }, reconnectDelay);
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
           }
+
+          reconnectTimer = setTimeout(() => {
+            if (!isMounted) return;
+            connectWebSocket();
+
+            // Bounded exponential backoff:
+            // 5s -> 10s -> 20s -> 30s -> 30s... (max 30s)
+            reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+          }, reconnectDelay);
         };
       } catch (e) {
         console.warn('[NEUROGUARD WS] Failed to create connection');
 
-        if (!manuallyClosed) {
+        if (isMounted) {
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+          }
           reconnectTimer = setTimeout(() => {
+            if (!isMounted) return;
             connectWebSocket();
             reconnectDelay = Math.min(reconnectDelay * 2, 30000);
           }, reconnectDelay);
@@ -132,17 +180,24 @@ export const App: React.FC = () => {
     connectWebSocket();
 
     return () => {
-      manuallyClosed = true;
+      isMounted = false;
 
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
+        reconnectTimer = null;
       }
 
       if (ws) {
+        ws.onclose = null;
+        ws.onerror = null;
+        ws.onmessage = null;
+        ws.onopen = null;
         ws.close();
+        ws = null;
       }
     };
-  }, [soundEnabled]);
+  }, [addAlertIfNew]);
+
   const handleTriggerDetect = async (camId: string, mode: string) => {
     try {
       const res = await fetch(`http://localhost:8000/api/v1/detect/${camId}?sim_mode=${mode}`);
@@ -152,9 +207,8 @@ export const App: React.FC = () => {
         if (data.evidence) {
           setEvents((prev) => [data.evidence, ...prev]);
         }
-        if (data.alert && data.alert.severity === 'CRITICAL') {
-          setAlerts((prev) => [data.alert, ...prev]);
-          setActiveAlarmModal(data.alert);
+        if (data.alert) {
+          addAlertIfNew(data.alert);
         }
       }
     } catch (err) {

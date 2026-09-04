@@ -108,7 +108,7 @@ async def detect_frame(cam_id: str, sim_mode: str = Query("auto")):
     """
     cameras = await db.get_cameras()
     cam_info = next((c for c in cameras if c["id"] == cam_id), {"name": f"Camera {cam_id}"})
-    
+
     if sim_mode == "webcam" or cam_info.get("type") == "webcam":
         frame, motion_type = stream_manager.get_live_webcam_frame()
     else:
@@ -267,14 +267,23 @@ async def get_alerts(limit: int = Query(50)):
     alerts = await db.get_alerts(limit)
     return {"alerts": alerts}
 
-@app.get("/api/v1/evidence/file/{filename}")
+@app.get("/api/v1/evidence/file/{filename:path}")
 async def get_evidence_file(filename: str):
     # Security: Sanitize filename to prevent path traversal attacks
-    safe_filename = os.path.basename(filename)
-    if safe_filename != filename or '..' in filename:
+    if not filename or '..' in filename or '/' in filename or '\\' in filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
-    filepath = os.path.join(settings.EVIDENCE_DIR, safe_filename)
-    if os.path.exists(filepath):
+    safe_filename = os.path.basename(filename)
+    if safe_filename != filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+
+    evidence_dir = os.path.abspath(settings.EVIDENCE_DIR)
+    filepath = os.path.abspath(os.path.join(evidence_dir, safe_filename))
+
+    # Ensure filepath is strictly contained within evidence directory
+    if not filepath.startswith(evidence_dir) or os.path.dirname(filepath) != evidence_dir:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+
+    if os.path.isfile(filepath):
         return FileResponse(filepath, media_type="image/jpeg")
     raise HTTPException(status_code=404, detail="File not found")
 
@@ -283,7 +292,7 @@ async def get_reports_summary():
     events = await db.get_events(100)
     human_count = sum(1 for e in events if e.get("label") == "Human")
     animal_count = sum(1 for e in events if e.get("label") == "Animal")
-    
+
     return {
         "total_events": len(events),
         "human_intrusions_blocked": human_count,
@@ -304,9 +313,10 @@ async def websocket_endpoint(websocket: WebSocket):
             await websocket.send_json({"type": "PING", "timestamp": time.time()})
             await asyncio.sleep(5)
     except WebSocketDisconnect:
-        alert_manager.remove_websocket(websocket)
+        pass
     except Exception as e:
         print(f"[NEUROGUARD WS] WebSocket error: {e}")
+    finally:
         alert_manager.remove_websocket(websocket)
 
 if __name__ == "__main__":

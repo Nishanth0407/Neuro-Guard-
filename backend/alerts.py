@@ -18,11 +18,14 @@ class AlertManager:
         self.cooldown_duration: float = cooldown_duration
 
     def register_websocket(self, ws: Any):
-        self.active_websockets.append(ws)
+        if ws not in self.active_websockets:
+            self.active_websockets.append(ws)
 
     def remove_websocket(self, ws: Any):
-        if ws in self.active_websockets:
+        try:
             self.active_websockets.remove(ws)
+        except (ValueError, KeyError, AttributeError):
+            pass
 
     async def broadcast_ws(self, payload: Dict[str, Any]):
         for ws in list(self.active_websockets):
@@ -74,7 +77,7 @@ class AlertManager:
 
         timestamp_str = time.strftime("%Y-%m-%d %H:%M:%S")
         alert_id = f"alt-{int(time.time() * 1000)}"
-        
+
         alert_record = {
             "id": alert_id,
             "camera_id": camera_id,
