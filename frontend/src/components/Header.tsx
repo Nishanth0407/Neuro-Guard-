@@ -53,16 +53,16 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-cyber-amber" />
           <span className="text-xs text-slate-300 font-mono">
-            Restricted Hours: <strong className="text-white">22:00 – 06:00</strong>
+            Restricted Window: <strong className="text-white">22:00 – 06:00</strong>
           </span>
         </div>
 
         <div className="h-3 w-px bg-slate-800" />
 
         <div className="flex items-center gap-2">
-          <div className={`w-2.5 h-2.5 rounded-full ${restrictedHoursActive ? 'bg-cyber-emerald animate-pulse' : 'bg-slate-600'}`} />
-          <span className="text-xs font-semibold text-slate-200">
-            {restrictedHoursActive ? 'ARMED & MONITORING' : 'STANDBY'}
+          <div className={`w-2.5 h-2.5 rounded-full ${restrictedHoursActive ? 'bg-cyber-emerald animate-pulse' : 'bg-amber-400'}`} />
+          <span className={`text-xs font-semibold font-mono ${restrictedHoursActive ? 'text-cyber-emerald' : 'text-amber-300'}`}>
+            {restrictedHoursActive ? 'ARMED (RESTRICTED HOURS)' : 'OUTSIDE RESTRICTED HOURS'}
           </span>
         </div>
       </div>

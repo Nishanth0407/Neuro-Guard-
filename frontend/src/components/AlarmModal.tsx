@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, ShieldAlert, Check, Volume2, Lock, Radio } from 'lucide-react';
+import React from 'react';
+import { AlertTriangle, ShieldAlert, Check, Radio } from 'lucide-react';
 
 interface AlarmModalProps {
   alert: any;
@@ -7,62 +7,9 @@ interface AlarmModalProps {
 }
 
 export const AlarmModal: React.FC<AlarmModalProps> = ({ alert, onDismiss }) => {
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const timerRef = useRef<any>(null);
-
-  // Web Audio API Dual-Pitch Alarm Siren Generator
-  useEffect(() => {
-    if (!alert) return;
-
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        audioCtxRef.current = ctx;
-
-        let highPitch = true;
-        const playSirenTone = () => {
-          if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') return;
-          
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(highPitch ? 880 : 587.33, ctx.currentTime); // A5 / D5 Siren pitch
-          highPitch = !highPitch;
-
-          gain.gain.setValueAtTime(0.15, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
-
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-
-          osc.start();
-          osc.stop(ctx.currentTime + 0.35);
-        };
-
-        playSirenTone();
-        timerRef.current = setInterval(playSirenTone, 400);
-      }
-    } catch (e) {
-      console.warn("Web Audio API not supported", e);
-    }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-        audioCtxRef.current.close();
-      }
-    };
-  }, [alert]);
-
   if (!alert) return null;
 
   const handleDismiss = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-      audioCtxRef.current.close();
-    }
     onDismiss();
   };
 

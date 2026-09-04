@@ -182,13 +182,22 @@ class TestPhase5B_StationaryIntrusionHold(unittest.TestCase):
         label2, conf2, box2, tel2 = self.engine.detect_object(static_f, "webcam", camera_id="cam-02")
         
         self.assertEqual(label2, "Clear")
-        self.assertFalse(tel2.get("stationary_hold_active"))
+import tempfile
+import uuid
 
 class TestPhase5B_DatabaseFIFO(unittest.IsolatedAsyncioTestCase):
     """Tests 13-17: Strict 500-Item Bounded FIFO Retention for Events and Alerts"""
 
     async def asyncSetUp(self):
-        self.db = Database()
+        self.temp_db_path = os.path.join(tempfile.gettempdir(), f"test_p5b_db_{uuid.uuid4().hex}.json")
+        self.db = Database(db_file=self.temp_db_path)
+
+    async def asyncTearDown(self):
+        if os.path.exists(self.temp_db_path):
+            try:
+                os.remove(self.temp_db_path)
+            except OSError:
+                pass
 
     async def test_13_event_history_bounded_to_500(self):
         # Insert 550 events

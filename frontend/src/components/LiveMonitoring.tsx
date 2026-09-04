@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Pause, AlertTriangle, ShieldCheck, Zap, Activity, Eye, Volume2, Camera, Radio, Cpu, RefreshCw } from 'lucide-react';
+import { checkIsRestrictedHours } from '../utils/time';
 
 interface LiveMonitoringProps {
   cameras: any[];
@@ -145,10 +146,17 @@ export const LiveMonitoring: React.FC<LiveMonitoringProps> = ({
                 <span className="text-white font-bold">{activeCamObj?.name || 'Main Vault'}</span>
               </div>
 
-              {latestDetection?.label === 'Human' && (
+              {latestDetection?.is_intrusion && (
                 <div className="flex items-center gap-2 bg-rose-950/90 text-white px-3.5 py-1.5 rounded-xl border border-rose-500 font-mono text-xs font-bold animate-bounce shadow-xl">
                   <AlertTriangle className="w-4 h-4 text-amber-300" />
                   <span>ALARM: HUMAN INTRUSION</span>
+                </div>
+              )}
+
+              {latestDetection?.label === 'Human' && !latestDetection?.is_intrusion && (
+                <div className="flex items-center gap-2 bg-cyan-950/90 text-cyan-300 px-3.5 py-1.5 rounded-xl border border-cyber-cyan/50 font-mono text-xs font-bold shadow-xl">
+                  <ShieldCheck className="w-4 h-4 text-cyber-cyan" />
+                  <span>AUTHORIZED HUMAN MOTION</span>
                 </div>
               )}
 
@@ -252,20 +260,33 @@ export const LiveMonitoring: React.FC<LiveMonitoringProps> = ({
               Intrusion Rule Compliance
             </h4>
 
-            <div className="space-y-2 font-mono text-xs">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                <span className="text-slate-300">Restricted Hours</span>
-                <span className="text-emerald-400 font-bold">22:00 – 06:00 (ARMED)</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                <span className="text-slate-300">Animal Exclusion</span>
-                <span className="text-cyber-cyan font-bold">ACTIVE (SNN Aspect)</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                <span className="text-slate-300">Latency / Event</span>
-                <span className="text-amber-400 font-bold">14.2 ms</span>
-              </div>
-            </div>
+            {(() => {
+              const isCamRestricted = checkIsRestrictedHours(
+                activeCamObj?.restricted_start || '22:00',
+                activeCamObj?.restricted_end || '06:00'
+              );
+              const camStart = activeCamObj?.restricted_start || '22:00';
+              const camEnd = activeCamObj?.restricted_end || '06:00';
+
+              return (
+                <div className="space-y-2 font-mono text-xs">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
+                    <span className="text-slate-300">Restricted Window</span>
+                    <span className={`font-bold ${isCamRestricted ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      {camStart} – {camEnd} ({isCamRestricted ? 'ARMED' : 'OUTSIDE RESTRICTED HOURS'})
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
+                    <span className="text-slate-300">Animal Exclusion</span>
+                    <span className="text-cyber-cyan font-bold">ACTIVE (SNN Aspect)</span>
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
+                    <span className="text-slate-300">Latency / Event</span>
+                    <span className="text-amber-400 font-bold">14.2 ms</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

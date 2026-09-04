@@ -86,12 +86,12 @@ export const EvidenceVault: React.FC<EvidenceVaultProps> = ({ events }) => {
                     <span
                       className={`px-2.5 py-1 rounded-md text-[10px] font-mono font-bold flex items-center gap-1 ${
                         isHuman
-                          ? 'bg-cyber-rose text-white shadow-lg shadow-cyber-rose/30'
+                          ? (item.is_restricted_hours ? 'bg-cyber-rose text-white shadow-lg shadow-cyber-rose/30' : 'bg-cyan-700 text-white')
                           : 'bg-emerald-500 text-black font-bold'
                       }`}
                     >
-                      {isHuman ? <ShieldAlert className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
-                      {isHuman ? 'HUMAN INTRUDER' : 'ANIMAL (EXCLUDED)'}
+                      {isHuman ? (item.is_restricted_hours ? <ShieldAlert className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />) : <ShieldCheck className="w-3 h-3" />}
+                      {isHuman ? (item.is_restricted_hours ? 'HUMAN INTRUDER' : 'AUTHORIZED HUMAN') : 'ANIMAL (EXCLUDED)'}
                     </span>
                   </div>
                 </div>
@@ -154,7 +154,9 @@ export const EvidenceVault: React.FC<EvidenceVaultProps> = ({ events }) => {
               </div>
               <div>
                 <span className="text-slate-400 block">Restricted Status</span>
-                <span className="text-emerald-400 font-bold">ARMED / RESTRICTED HOURS</span>
+                <span className={selectedEvent.is_restricted_hours ? "text-cyber-rose font-bold" : "text-emerald-400 font-bold"}>
+                  {selectedEvent.is_restricted_hours ? 'ARMED / RESTRICTED HOURS' : 'AUTHORIZED / DAYTIME'}
+                </span>
               </div>
             </div>
           </div>

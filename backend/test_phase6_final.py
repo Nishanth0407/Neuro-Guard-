@@ -312,17 +312,26 @@ class TestPhase6_ProductionHardening(unittest.TestCase):
 
     # -------------------------------------------------------------------------
     # TEST 16: Database Bounded FIFO Under High Volume
-    # -------------------------------------------------------------------------
     def test_16_database_bounded_fifo_high_volume(self):
         """Database events remain strictly bounded to 500 items under rapid write stream."""
-        test_db = Database()
-        async def run_inserts():
-            for i in range(550):
-                await test_db.log_event({"id": f"phase6-evt-{i}", "label": "Human", "timestamp_ts": time.time()})
-            return await test_db.get_events(1000)
+        import tempfile
+        import uuid
+        temp_db_path = os.path.join(tempfile.gettempdir(), f"test_p6_db_{uuid.uuid4().hex}.json")
+        test_db = Database(db_file=temp_db_path)
+        try:
+            async def run_inserts():
+                for i in range(550):
+                    await test_db.log_event({"id": f"phase6-evt-{i}", "label": "Human", "timestamp_ts": time.time()})
+                return await test_db.get_events(1000)
 
-        events = asyncio.run(run_inserts())
-        self.assertLessEqual(len(events), 500, "Database events must be capped at 500 FIFO items")
+            events = asyncio.run(run_inserts())
+            self.assertLessEqual(len(events), 500, "Database events must be capped at 500 FIFO items")
+        finally:
+            if os.path.exists(temp_db_path):
+                try:
+                    os.remove(temp_db_path)
+                except OSError:
+                    pass
 
     # -------------------------------------------------------------------------
     # TEST 17: SNN Model Checkpoint Fallback

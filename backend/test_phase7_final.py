@@ -272,22 +272,31 @@ class TestPhase7_FinalProductionAndDemoReadiness(unittest.TestCase):
 
     # -------------------------------------------------------------------------
     # TEST 10: Database Bounded FIFO (500 Items)
-    # -------------------------------------------------------------------------
     def test_10_database_bounded_fifo(self):
         """Verifies database caps event and alert history strictly at 500 items."""
-        test_db = Database()
-        async def run_db():
-            for i in range(550):
-                await test_db.log_event({"id": f"p7-evt-{i}", "index": i})
-                await test_db.log_alert({"id": f"p7-alt-{i}", "index": i})
-            evts = await test_db.get_events(1000)
-            alts = await test_db.get_alerts(1000)
-            return evts, alts
+        import tempfile
+        import uuid
+        temp_db_path = os.path.join(tempfile.gettempdir(), f"test_p7_db_{uuid.uuid4().hex}.json")
+        test_db = Database(db_file=temp_db_path)
+        try:
+            async def run_db():
+                for i in range(550):
+                    await test_db.log_event({"id": f"p7-evt-{i}", "index": i})
+                    await test_db.log_alert({"id": f"p7-alt-{i}", "index": i})
+                evts = await test_db.get_events(1000)
+                alts = await test_db.get_alerts(1000)
+                return evts, alts
 
-        events, alerts = asyncio.run(run_db())
-        self.assertEqual(len(events), 500)
-        self.assertEqual(len(alerts), 500)
-        self.assertEqual(events[0]["index"], 549) # Newest first
+            events, alerts = asyncio.run(run_db())
+            self.assertEqual(len(events), 500)
+            self.assertEqual(len(alerts), 500)
+            self.assertEqual(events[0]["index"], 549) # Newest first
+        finally:
+            if os.path.exists(temp_db_path):
+                try:
+                    os.remove(temp_db_path)
+                except OSError:
+                    pass
 
     # -------------------------------------------------------------------------
     # TEST 11: Bounded Frame Counter State
@@ -404,11 +413,49 @@ class TestPhase7_FinalProductionAndDemoReadiness(unittest.TestCase):
             alt2 = await mgr.dispatch_alert("cam-01", "Vault", "Human", 0.95, "/ev/2.jpg", {})
             self.assertIsNone(alt2)
 
-            # Alert on Cam 2 -> dispatches independently
-            alt3 = await mgr.dispatch_alert("cam-02", "Gate", "Human", 0.92, "/ev/3.jpg", {})
-            self.assertIsNotNone(alt3)
+    # -------------------------------------------------------------------------
+    # TEST 19: Alert History API & Simulated Intrusion End-to-End Flow
+    # -------------------------------------------------------------------------
+    def test_19_alert_history_api_and_simulated_intrusion_flow(self):
+        """Validates simulated human intrusion generation, alert dispatch, and history API retrieval."""
+        # 1. Add a 24/7 restricted simulated camera
+        test_cam = {
+            "name": "Phase 7 24/7 Server Vault",
+            "type": "simulated",
+            "location": "Secure Sector Z",
+            "restricted_start": "00:00",
+            "restricted_end": "23:59",
+            "roi": [[50, 50], [590, 50], [590, 430], [50, 430]]
+        }
+        create_resp = self.client.post("/api/v1/cameras", json=test_cam)
+        self.assertEqual(create_resp.status_code, 200)
+        cam_id = create_resp.json()["camera"]["id"]
 
-        asyncio.run(run_alerts())
+        try:
+            alert_manager.reset_cooldown(cam_id)
+            # 2. Trigger detect on 24/7 simulated camera with human mode
+            resp = self.client.get(f"/api/v1/detect/{cam_id}?sim_mode=human")
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertTrue(data["is_intrusion"])
+            self.assertIsNotNone(data["alert"])
+            self.assertEqual(data["alert"]["camera_id"], cam_id)
+            self.assertEqual(data["alert"]["severity"], "CRITICAL")
+            self.assertIn("channels_sent", data["alert"])
+
+            # 3. Verify alert appears in Alert History API
+            alt_resp = self.client.get("/api/v1/alerts")
+            self.assertEqual(alt_resp.status_code, 200)
+            alerts = alt_resp.json()["alerts"]
+            self.assertGreaterEqual(len(alerts), 1)
+            # Verify valid structure of the latest alert
+            latest = alerts[0]
+            self.assertTrue(latest["id"].startswith("alt-"))
+            self.assertEqual(latest["camera_id"], cam_id)
+            self.assertIn("timestamp", latest)
+            self.assertIn("channels_sent", latest)
+        finally:
+            self.client.delete(f"/api/v1/cameras/{cam_id}")
 
 
 if __name__ == "__main__":

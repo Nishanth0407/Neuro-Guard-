@@ -56,12 +56,13 @@ class Database:
     MAX_EVENTS: int = 500
     MAX_ALERTS: int = 500
 
-    def __init__(self):
+    def __init__(self, db_file: Optional[str] = None):
+        self.db_file = db_file or DB_FILE
         self.lock = asyncio.Lock()
         self._ensure_db()
 
     def _ensure_db(self):
-        if not os.path.exists(DB_FILE) or os.path.getsize(DB_FILE) == 0:
+        if not os.path.exists(self.db_file) or os.path.getsize(self.db_file) == 0:
             initial_data = {
                 "cameras": [dict(c) for c in DEFAULT_CAMERAS],
                 "events": [],
@@ -73,12 +74,12 @@ class Database:
                     "sound_alarm": True
                 }
             }
-            with open(DB_FILE, "w") as f:
+            with open(self.db_file, "w") as f:
                 json.dump(initial_data, f, indent=2)
 
     def _read(self) -> Dict[str, Any]:
         try:
-            with open(DB_FILE, "r") as f:
+            with open(self.db_file, "r") as f:
                 data = json.load(f)
                 data.setdefault("cameras", [])
                 if not data["cameras"]:
@@ -96,7 +97,7 @@ class Database:
     def _write(self, data: Dict[str, Any]):
         data["events"] = data.get("events", [])[:self.MAX_EVENTS]
         data["alerts"] = data.get("alerts", [])[:self.MAX_ALERTS]
-        with open(DB_FILE, "w") as f:
+        with open(self.db_file, "w") as f:
             json.dump(data, f, indent=2)
 
     async def get_cameras(self) -> List[Dict[str, Any]]:
