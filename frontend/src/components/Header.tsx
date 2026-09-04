@@ -7,6 +7,7 @@ interface HeaderProps {
   onToggleSound: () => void;
   soundEnabled: boolean;
   restrictedHoursActive: boolean;
+  wsConnected?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -15,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleSound,
   soundEnabled,
   restrictedHoursActive,
+  wsConnected = true,
 }) => {
   return (
     <header className="h-16 border-b border-cyber-border bg-[#0a0d14]/90 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40">
@@ -67,6 +69,14 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right Controls */}
       <div className="flex items-center gap-3">
+        {/* Live WebSocket Operational Status */}
+        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] font-mono">
+          <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400 animate-ping'}`} />
+          <span className={wsConnected ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+            {wsConnected ? 'LIVE WS' : 'RECONNECTING'}
+          </span>
+        </div>
+
         {/* Sound Toggle */}
         <button
           onClick={onToggleSound}

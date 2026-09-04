@@ -21,6 +21,7 @@ export const App: React.FC = () => {
   const [latestDetection, setLatestDetection] = useState<any>(null);
   const [activeAlarmModal, setActiveAlarmModal] = useState<any>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [wsConnected, setWsConnected] = useState<boolean>(false);
 
   // Ref-backed soundEnabled to avoid tearing down WebSocket on sound toggle
   const soundEnabledRef = useRef<boolean>(soundEnabled);
@@ -119,6 +120,7 @@ export const App: React.FC = () => {
 
         ws.onopen = () => {
           console.log('[NEUROGUARD WS] Connected');
+          setWsConnected(true);
           reconnectDelay = 5000;
           if (reconnectTimer) {
             clearTimeout(reconnectTimer);
@@ -140,9 +142,11 @@ export const App: React.FC = () => {
 
         ws.onerror = () => {
           console.warn('[NEUROGUARD WS] Connection error');
+          setWsConnected(false);
         };
 
         ws.onclose = () => {
+          setWsConnected(false);
           if (!isMounted) return;
           console.warn(
             `[NEUROGUARD WS] Disconnected. Reconnecting in ${reconnectDelay / 1000}s...`
@@ -162,6 +166,7 @@ export const App: React.FC = () => {
           }, reconnectDelay);
         };
       } catch (e) {
+        setWsConnected(false);
         console.warn('[NEUROGUARD WS] Failed to create connection');
 
         if (isMounted) {
@@ -249,6 +254,7 @@ export const App: React.FC = () => {
         onToggleSound={() => setSoundEnabled(!soundEnabled)}
         soundEnabled={soundEnabled}
         restrictedHoursActive={true}
+        wsConnected={wsConnected}
       />
 
       {/* Main Layout */}

@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 import time
 import asyncio
+import logging
 from typing import Dict, Any, List, Optional, Union
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,14 @@ from snn_engine import snn_engine
 from video_streamer import stream_manager
 from alerts import alert_manager
 from evidence import evidence_manager, is_within_restricted_hours, check_bbox_in_roi
+
+# Configure structured logging for NeuroGuard
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] [NEUROGUARD] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S"
+)
+logger = logging.getLogger("neuroguard")
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -52,6 +61,47 @@ async def root():
         "version": settings.VERSION,
         "snn_engine": "PyTorch + Leaky Integrate-and-Fire Event Architecture",
         "docs": "/docs"
+    }
+
+@app.get("/api/v1/health")
+async def health_check():
+    """
+    Diagnostic health and subsystem operational status endpoint.
+    Exposes real-time component health without revealing credentials or secrets.
+    """
+    cameras = await db.get_cameras()
+    return {
+        "status": "healthy",
+        "system": settings.PROJECT_NAME,
+        "version": settings.VERSION,
+        "operating_mode": "Offline-First Edge Surveillance",
+        "snn_engine": {
+            "model_loaded": snn_engine.model_loaded,
+            "inference_mode": "REAL_SNN" if snn_engine.model_loaded else "SIMULATION",
+            "model_version": "neuroguard_snn_v1" if snn_engine.model_loaded else "sim_v1",
+            "device": str(snn_engine.device),
+            "hold_duration_sec": snn_engine.hold_duration,
+            "min_confidence_threshold": getattr(settings, "MIN_CONFIDENCE", 0.65),
+            "motion_gate_threshold": 0.02
+        },
+        "camera_subsystem": {
+            "total_cameras": len(cameras),
+            "webcam_status": stream_manager._webcam_status,
+            "webcam_retry_cooldown_sec": stream_manager._webcam_retry_cooldown,
+            "active_frame_counter_entries": len(stream_manager.frame_counters)
+        },
+        "database": {
+            "storage_type": "Local JSON FIFO",
+            "max_events_bound": db.MAX_EVENTS,
+            "max_alerts_bound": db.MAX_ALERTS
+        },
+        "alert_subsystem": {
+            "active_websocket_clients": len(alert_manager.active_websockets),
+            "cooldown_duration_sec": alert_manager.cooldown_duration
+        },
+        "offline_ready": True,
+        "timestamp": time.time(),
+        "timestamp_str": time.strftime("%Y-%m-%d %H:%M:%S")
     }
 
 @app.post("/api/v1/login")
