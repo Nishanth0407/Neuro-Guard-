@@ -10,9 +10,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from config import settings
-from database import db
-from snn_engine import snn_engine
+try:
+    from config import settings
+except ModuleNotFoundError:
+    from backend.config import settings
+try:
+    from database import db
+except ModuleNotFoundError:
+    from backend.database import db
+try:
+    from snn_engine import snn_engine
+except ModuleNotFoundError:
+    from backend.snn_engine import snn_engine
 from video_streamer import stream_manager
 from alerts import alert_manager
 from evidence import evidence_manager, is_within_restricted_hours, check_bbox_in_roi

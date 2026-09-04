@@ -3,7 +3,10 @@ import os
 import asyncio
 import time
 from typing import List, Dict, Any, Optional
-from config import settings
+try:
+    from config import settings
+except ModuleNotFoundError:
+    from backend.config import settings
 
 DB_FILE = os.path.join(settings.DATA_DIR, "neuroguard_db.json")
 
